@@ -14,6 +14,7 @@ Guides for features integrated into `python3 -m slp2alpha render`:
 | **[CRT](../tools/crt/README.md)** | `tools/crt`: crt-guest-advanced, its NTSC version, Sony Megatron v2 or CRT Royale on any video, drawn by Blender or librashader, with the shaders vendored, on macOS, Linux and Windows. | `render_video.py --physical-pixels`, `install_librashader.py` |
 | **[Rendering Clips](clips.md)** | Render specific frame ranges (e.g., combos) without rendering entire replays. | `--start-frame`, `--end-frame` |
 | **[Static Camera](static-camera.md)** | Lock the camera in place using Melee's fixed-camera mode with screen shake disabled. | `--static-camera` |
+| **[Widescreen 16:9](widescreen.md)** | Render in 16:9 with Slippi's widescreen code: the camera sees wider, 856x480 per scale step, in every mode. | `--widescreen` |
 | **[Custom Shy Guy Sprites](shy-guy-sprite.md)** | Replace Yoshi's Story Shy Guys with a custom logo or image via Dolphin custom textures. | `--shy-guy-sprite`, `--scale` |
 | **[Name Tags](nametags.md)** | Change what players' name tags say, or hide them, and when they're drawn at all. | `--nametag P1=TEXT`, `--no-nametags` |
 | **[Animelee Cel-Shaded Skins](../tools/animelee/README.md)** | Render replays with Animelee's cel-shaded character models and stages. | `--animelee`, `tools/animelee/build_iso.py` |

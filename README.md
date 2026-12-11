@@ -27,6 +27,7 @@ python3 -m slp2alpha render replay.slp --characters-only
   - `--characters-only`: hides the stage and particles; works across all legal stages.
   - `--keep-background`: records the game as it looks, background and all, as an ordinary opaque video; works on every stage.
   - `--static-camera`: locks the camera in fixed mode for still framing.
+  - `--widescreen`: renders 16:9 (856x480 per `--scale` step), the camera seeing wider, in every mode ([guide](docs/widescreen.md)).
   - `--start-frame N --end-frame M`: renders combo clips directly from Slippi frame numbers.
   - `--shy-guy-sprite IMAGE`: draws Yoshi's Story Shy Guys with your own image or logo.
   - `--nametag P1=TEXT`, `--no-nametags`: changes what players' name tags say, or hides them ([guide](docs/nametags.md)).
@@ -172,6 +173,7 @@ The `gh` commands act on the repo `gh` picks, which in a fork's checkout may be 
 
 ```sh
 python3 tools/slp2alpha/test_slp.py                       # the render's logic; no Dolphin needed
+python3 tools/slp2alpha/test_widescreen.py                # --widescreen's code and settings; no Dolphin needed
 python3 tools/slp2video/test_slp2video.py                 # what each option does; nothing else needed
 python3 tools/crt/test_crt.py                             # the CRT, with real renders by whatever is installed
 python3 tools/render-tests/run.py --fetch-only            # download the test replays into the cache folder

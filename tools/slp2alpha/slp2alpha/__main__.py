@@ -191,6 +191,8 @@ def _render_codes(args, stage_id: int, sprite: bool = False) -> List[str]:
         enabled += stages.BACKGROUND_CODES[stage_id]
     if args.static_camera:
         enabled += config.STATIC_CAMERA_CODES
+    if args.widescreen:
+        enabled.append(config.WIDESCREEN_CODE)
     if not _hud_drawn(args):
         enabled.append(config.HIDE_HUD_CODE)
     return enabled
@@ -266,6 +268,7 @@ def _render_one(args, replay_path: Path, dolphin: Path, engine: str, iso: Path, 
                                        (args.characters_only, "characters only"),
                                        (args.keep_background, "with background"),
                                        (args.static_camera, "static camera"),
+                                       (args.widescreen, "widescreen"),
                                        (args.animelee, "animelee"),
                                        (sprite, "shy guy sprite"),
                                        (args.raw_resolution, "raw resolution"),
@@ -280,7 +283,8 @@ def _render_one(args, replay_path: Path, dolphin: Path, engine: str, iso: Path, 
     enabled = _render_codes(args, replay.stage_id, sprite is not None)
     config.write_user_dir(user, codes, enabled=enabled, scale=args.scale, engine=engine,
                           cpu_thread=args.dual_core, debug_logging=args.debug, video_backend=args.backend,
-                          custom_textures=sprite.textures if sprite else None, raw_resolution=args.raw_resolution)
+                          custom_textures=sprite.textures if sprite else None, raw_resolution=args.raw_resolution,
+                          widescreen=args.widescreen)
     played = replay_path
     if nametags:
         # Dolphin plays a copy with the tags rewritten; the replay itself is left as it is.
@@ -459,6 +463,14 @@ def cmd_render(args) -> int:
     if args.raw_resolution and engine != config.MAINLINE:
         print("error: --raw-resolution needs the headless mainline build", file=sys.stderr)
         return 2
+    if args.widescreen:
+        problem = ("it needs the headless mainline build" if engine != config.MAINLINE else
+                   "--raw-resolution records 640x480, which would squeeze the 16:9 picture" if args.raw_resolution
+                   else "the camera export describes Melee's 73:60 picture, not the widened one"
+                   if args.export_camera else None)
+        if problem:
+            print(f"error: --widescreen can't be used like this: {problem}", file=sys.stderr)
+            return 2
     if args.export_camera:
         problem = ("it needs the headless mainline build" if engine != config.MAINLINE else
                    "GIFs are resampled to 50 fps, so their frames aren't game frames" if args.format == "gif" else
@@ -519,6 +531,10 @@ def main(argv=None) -> int:
                     help="record the console's picture unstretched: 640x480 per --scale step, one row per scanline "
                          "it sends to the TV, instead of Dolphin's TV-shaped 640x528 (for CRT effects; mainline "
                          "build only)")
+    pr.add_argument("--widescreen", action="store_true",
+                    help="widescreen 16:9: Slippi's widescreen code widens the camera, and the recording is 856x480 "
+                         "per --scale step (works with every mode; not with --raw-resolution or --export-camera; "
+                         "mainline build only; docs/widescreen.md)")
     pr.add_argument("--characters-only", action="store_true",
                     help="don't draw the stage at all (works on every stage); also hides the HUD unless --hud")
     pr.add_argument("--keep-background", action="store_true",

@@ -97,6 +97,7 @@ class Plan:
     sprite: Optional[str]
     notes: List[str] = field(default_factory=list)
     fmt: str = "mov"
+    widescreen: bool = False
 
     @property
     def matte(self) -> bool:
@@ -181,6 +182,11 @@ def make_plan(args, stage_id: int) -> Plan:
         notes.append("--hide-items and --hide-effects only work without the stage (--characters-only)")
     if model and stage_id not in stagedata.STAGE_FILES:
         raise UsageError(f"--model: {stage} is not one of the six legal stages, whose sizes are known")
+    if args.widescreen:
+        clash = [opt for on, opt in ((model, "--model"), (args.crt, "--crt")) if on]
+        if clash:
+            raise UsageError(f"--widescreen can't be combined with {', '.join(clash)} yet: they draw for Melee's "
+                             "73:60 picture")
 
     if mode == "game":
         transparent = False
@@ -199,7 +205,7 @@ def make_plan(args, stage_id: int) -> Plan:
         cel = args.model_cel if args.model_cel is not None else args.animelee
         style = "cel" if cel else ("metal" if model == "logo" else "original")
     return Plan(mode, scale, args.static_camera, transparent, background, model, style, args.crt, sprite, notes,
-                args.format)
+                args.format, args.widescreen)
 
 
 def slp2alpha_args(args, plan: Plan, replay: Path, out_dir: Path, passthrough: Sequence[str]) -> List[str]:
@@ -208,7 +214,7 @@ def slp2alpha_args(args, plan: Plan, replay: Path, out_dir: Path, passthrough: S
     a = ["render", str(replay), "--out-dir", str(out_dir), "--scale", str(plan.scale), "--format", "mov"]
     a += {"characters": ["--characters-only"], "game": ["--keep-background"], "stage": []}[plan.mode]
     for on, flag in ((plan.static_camera, "--static-camera"), (plan.export_camera, "--export-camera"),
-                     (plan.raw, "--raw-resolution"), (args.animelee, "--animelee"),
+                     (plan.raw, "--raw-resolution"), (plan.widescreen, "--widescreen"), (args.animelee, "--animelee"),
                      (args.hide_items, "--hide-items"), (args.hide_effects, "--hide-effects")):
         if on:
             a.append(flag)
@@ -443,6 +449,9 @@ def parse(argv: Sequence[str]):
     g.add_argument("--static-camera", action="store_true",
                    help="Melee's fixed camera, which shows the whole stage, without shake. Default: the game's own "
                         "moving camera (with --model, Blender then renders the model on every frame)")
+    g.add_argument("--widescreen", action="store_true",
+                   help="widescreen 16:9: the camera sees wider, 856x480 per --scale step (not with --model or "
+                        "--crt yet; docs/widescreen.md)")
     g.add_argument("--scale", type=int, choices=(1, 2, 3, 4),
                    help="internal resolution (1: 640x528). Default 1, 2 with --animelee")
     g.add_argument("--start-frame", type=int, metavar="FRAME", help="render from this game frame on (as in "

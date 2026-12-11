@@ -25,6 +25,11 @@ ASPECT_73_60 = 5
 # aspect-corrected (scaled to about 640x528) using the VI's own aspect ratio (AspectMode::Auto).
 # ForceMelee assumes the netplay "Normal Lag Reduction" code changed the VI and squashes replays to 640x580.
 MAINLINE_ASPECT_AUTO = 0
+# Widescreen (Resources/Widescreen Codes.txt): the code widens Melee's camera from 73:60 to exactly 16:9, so the
+# recording is stretched to exactly 16:9 (AspectMode::CustomStretch), 856x480 per internal-resolution step.
+# Dolphin's ForceWide (1) would widen the VI's 73:60 by 4/3 instead, to 780x480: 9% too narrow.
+MAINLINE_ASPECT_CUSTOM_STRETCH = 6
+WIDESCREEN_ASPECT = (16, 9)
 MAINLINE_DUMP_XFB_ASPECT_CORRECTED = 1
 MAINLINE_DUMP_XFB_RAW = 2
 
@@ -44,7 +49,9 @@ HIDE_EFFECTS_CODE = "Hide Effects"
 # Static camera (Resources/Camera Codes.txt + the screen-shake code from Required Codes.txt): Melee's own
 # fixed camera, which shows the whole stage, without screen shake.
 STATIC_CAMERA_CODES = ["Static Camera - Fixed Camera Mode", "Disable Screen Shake"]
-CODE_FILES = ("Required Codes.txt", "Characters Only Codes.txt", "Camera Codes.txt")
+# Widescreen 16:9 (Resources/Widescreen Codes.txt): Slippi's widescreen code without its lag reduction lines.
+WIDESCREEN_CODE = "Widescreen 16:9 (no NLR)"
+CODE_FILES = ("Required Codes.txt", "Characters Only Codes.txt", "Camera Codes.txt", "Widescreen Codes.txt")
 
 
 def _ini(sections: "OrderedDict[str, Dict[str, str]]") -> str:
@@ -113,8 +120,8 @@ def default_video_backend() -> Optional[str]:
 
 
 def _mainline_inis(scale: int, record: bool, cpu_core: Optional[int], fastmem: Optional[bool],
-                   video_backend: Optional[str], custom_textures: bool = False, raw_resolution: bool = False
-                   ) -> Tuple[OrderedDict, OrderedDict, List[str]]:
+                   video_backend: Optional[str], custom_textures: bool = False, raw_resolution: bool = False,
+                   widescreen: bool = False) -> Tuple[OrderedDict, OrderedDict, List[str]]:
     core = OrderedDict()
     backend = video_backend or default_video_backend()
     if backend:
@@ -135,10 +142,14 @@ def _mainline_inis(scale: int, record: bool, cpu_core: Optional[int], fastmem: O
                                    ("OnScreenDisplayMessages", "False")])),
         ("Analytics", OrderedDict([("Enabled", "False"), ("PermissionAsked", "True")])),
     ])
+    aspect = ([("AspectRatio", str(MAINLINE_ASPECT_CUSTOM_STRETCH)),
+               ("CustomAspectRatioWidth", str(WIDESCREEN_ASPECT[0])),
+               ("CustomAspectRatioHeight", str(WIDESCREEN_ASPECT[1]))] if widescreen else
+              [("AspectRatio", str(MAINLINE_ASPECT_AUTO))])
     gfx = OrderedDict([
         ("Settings", OrderedDict([
             ("InternalResolution", str(scale)),
-            ("AspectRatio", str(MAINLINE_ASPECT_AUTO)),
+        ] + aspect + [
             # Raw: the XFB as the console sends it to the TV, 640x480 per scale step, one row per scanline.
             ("FrameDumpsResolutionType", str(MAINLINE_DUMP_XFB_RAW if raw_resolution
                                              else MAINLINE_DUMP_XFB_ASPECT_CORRECTED)),
@@ -169,24 +180,28 @@ def write_user_dir(
     cpu_thread: Optional[bool] = None,
     custom_textures: Optional[Dict[str, bytes]] = None,
     raw_resolution: bool = False,
+    widescreen: bool = False,
 ) -> None:
     """Write Config/Dolphin.ini, Config/GFX.ini and GameSettings/GALE01.ini under user_dir.
 
     cpu_thread overrides the playback codes' "CPUThread = False" (single core) for this game.
     custom_textures: PNG data by Dolphin's name for the texture it replaces (mainline build only).
     raw_resolution: record the XFB unstretched, 640x480 per scale step instead of 640x528 (mainline build only).
+    widescreen: record 16:9, 856x480 per scale step, for the widescreen Gecko code (mainline build only).
     """
     if custom_textures and engine != MAINLINE:
         raise ValueError("custom textures need the mainline build: the Ishiiruka build names textures differently")
     if raw_resolution and engine != MAINLINE:
         raise ValueError("raw-resolution recordings need the mainline build")
+    if widescreen and engine != MAINLINE:
+        raise ValueError("widescreen recordings need the mainline build")
     user_dir = Path(user_dir)
     (user_dir / "Config").mkdir(parents=True, exist_ok=True)
     (user_dir / "GameSettings").mkdir(parents=True, exist_ok=True)
 
     if engine == MAINLINE:
         dolphin, gfx, log_names = _mainline_inis(scale, record, cpu_core, fastmem, video_backend,
-                                                 bool(custom_textures), raw_resolution)
+                                                 bool(custom_textures), raw_resolution, widescreen)
     else:
         dolphin, gfx, log_names = _ishiiruka_inis(scale, record, cpu_core, fastmem, video_backend)
     (user_dir / "Config" / "Dolphin.ini").write_text(_ini(dolphin), encoding="utf-8")

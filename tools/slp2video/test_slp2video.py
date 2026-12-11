@@ -200,6 +200,15 @@ class Commands(unittest.TestCase):
             self.assertIn(flag, a)
         self.assertEqual(a[a.index("--scale") + 1], "2")
 
+    def test_widescreen_goes_to_the_render(self):
+        self.assertIn("--widescreen", self.render_args("--widescreen", "--characters-only"))
+        self.assertNotIn("--widescreen", self.render_args())
+
+    def test_widescreen_not_with_what_draws_for_73_60(self):
+        for extra in (["--model", "x.glb"], ["--crt"]):
+            with self.assertRaises(slp2video.UsageError):
+                plan("--widescreen", *extra)
+
     def test_name_tags_go_to_the_render(self):
         a = self.render_args("--nametag", "P1=ZUBAIR", "--nametag", "P4=")
         self.assertEqual(a[-4:], ["--nametag", "P1=ZUBAIR", "--nametag", "P4="])
