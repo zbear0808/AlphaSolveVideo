@@ -6,7 +6,7 @@
         [--camera-export "camera - NAME.json" [--jobs 2]]
 
 STAGE is a name or id (`python3 tools/logo-stage/stagedata.py` lists them). The plate is a transparent PNG the size
-of a recording at that --scale (640 x 528 at 1; 640 x 480 with --raw-resolution). Layer it under a
+of a recording at that --scale (640 x 528 at 1; 640 x 480 with --raw-resolution; 856 x 480 with --widescreen). Layer it under a
 `--characters-only --static-camera` render.
 
 How the logo is fitted to the stage (everything comes from the stage's .dat file, see stagedata.py):
@@ -111,20 +111,21 @@ def make_job(stage: int, style: str, scale: int, out: Path, *, iso: Optional[str
              raw: bool = False, model: Optional[Path] = None, model_objects: Sequence[str] = (),
              model_rotation=0.0, model_scale: float = 1.0,
              camera_export: Optional[Path] = None, eevee: Optional[dict] = None,
-             shadows: bool = True) -> dict:
+             shadows: bool = True, widescreen: bool = False) -> dict:
     """size: the recording's (width, height), by default what Dolphin records at `scale` (raw: unstretched).
-    model_rotation: degrees about the vertical, or [x, y, z] Euler angles in degrees."""
+    model_rotation: degrees about the vertical, or [x, y, z] Euler angles in degrees.
+    widescreen: for a `render --widescreen` recording, drawn with the widescreen code's aspect (docs/widescreen.md)."""
     geo = stagedata.load_stage(stage, iso)
     m = geo.main_stage
     left, right = m.ledge_left[0], m.ledge_right[0]
     c = geo.camera
-    width, height = size or projection.recording_size(scale, raw)
+    width, height = size or projection.recording_size(scale, raw, widescreen)
     job = {
         "out": str(Path(out).resolve()), "style": style, "scale": scale, "size": [int(width), int(height)],
         "frame": frame, "render": render,
         # the look-at point as the game computes it (its polynomial sine), which --static-camera really uses
         "camera": {"eye": list(c.eye), "fov": c.fov_deg, "vert": c.vert_angle_deg, "horz": c.horz_angle_deg,
-                   "aspect": projection.ASPECT,
+                   "aspect": projection.camera_aspect(widescreen),
                    "interest": list(projection.game_interest(c.eye, c.vert_angle_deg, c.horz_angle_deg))},
         "fit": {"width": right - left, "center_x": 0.5 * (left + right), "to": fit_to, "scale": model_scale},
         "ground": {"y": m.top_y, "line": ground_line, "offset": ground_offset},
@@ -244,6 +245,11 @@ def camera_export_frames(path: Path) -> Tuple[int, Tuple[int, int]]:
     return frames, (int(doc["render"]["width"]), int(doc["render"]["height"]))
 
 
+def camera_export_widescreen(path: Path) -> bool:
+    """Whether a camera export is of a `render --widescreen` recording."""
+    return bool(json.loads(Path(path).read_text(encoding="utf-8"))["render"].get("widescreen", False))
+
+
 def chunks(total: int, jobs: int) -> List[Tuple[int, int]]:
     """Frames 1..total in `jobs` runs of consecutive frames, as (first, last)."""
     jobs = max(1, min(jobs, total))
@@ -254,7 +260,11 @@ def chunks(total: int, jobs: int) -> List[Tuple[int, int]]:
 def sequence_job(stage: int, style: str, scale: int, folder: Path, camera_export: Path, **kw) -> Tuple[dict, int]:
     """The job for a moving camera's plate, and its number of frames."""
     total, size = camera_export_frames(camera_export)
-    return make_job(stage, style, scale, folder, size=size, camera_export=camera_export, **kw), total
+    widescreen = camera_export_widescreen(camera_export)
+    if kw.pop("widescreen", widescreen) != widescreen:
+        raise ValueError(f"{camera_export} is {'' if widescreen else 'not '}of a widescreen render")
+    return make_job(stage, style, scale, folder, size=size, camera_export=camera_export, widescreen=widescreen,
+                    **kw), total
 
 
 def render_sequence(stage: int, style: str, scale: int, folder: Path, camera_export: Path, *, jobs: int = 1,
@@ -310,6 +320,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--style", choices=STYLES, help="metal (the logo's default), original (a model's default) or cel")
     ap.add_argument("--scale", type=int, default=1, help="recording scale (--scale of slp2alpha): 640x528 at 1")
     ap.add_argument("--raw-resolution", action="store_true", help="the size of a --raw-resolution recording (640x480 at 1)")
+    ap.add_argument("--widescreen", action="store_true",
+                    help="for a --widescreen recording (856x480 at 1); a --camera-export says so itself")
     ap.add_argument("--out", help="PNG to write (default: plate-<stage>-<style>-<scale>x.png here); a folder with "
                                   "--camera-export")
     ap.add_argument("--fit", choices=("bbox", "letters"), default="bbox")
@@ -350,11 +362,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sys.stderr.write(f"\r  Blender: {done}/{total} frames   ")
 
         total = render_sequence(stage, style, args.scale, folder, Path(args.camera_export), jobs=args.jobs,
-                                on_progress=progress, **kw)
+                                on_progress=progress, **kw)  # widescreen or not: the export says
         print(f"\nwrote {total} frames to {folder}")
         return 0
     out = Path(args.out) if args.out else Path.cwd() / f"plate-{name}-{style}-{args.scale}x.png"
-    report = render_plate(stage, style, args.scale, out, render=not args.no_render, raw=args.raw_resolution, **kw)
+    report = render_plate(stage, style, args.scale, out, render=not args.no_render, raw=args.raw_resolution,
+                          widescreen=args.widescreen, **kw)
     print(json.dumps(report, indent=1))
     if not args.no_render:
         print(f"wrote {out}")

@@ -140,6 +140,9 @@ class ScaleAndCrt(unittest.TestCase):
         self.assertEqual(slp2video.crt_width(480), 584)
         self.assertEqual(slp2video.crt_width(960), 1168)
         self.assertEqual(slp2video.crt_width(1440), 1752)
+        self.assertEqual(slp2video.crt_width(480, projection.WIDESCREEN_ASPECT), 854)   # --widescreen: about 16:9
+        self.assertEqual(slp2video.crt_settings(options("--crt"), 480, projection.WIDESCREEN_ASPECT).height,
+                         slp2video.crt_settings(options("--crt"), 480).height)
 
 
 class Models(unittest.TestCase):
@@ -175,6 +178,9 @@ class Models(unittest.TestCase):
         self.assertEqual(projection.recording_size(1), (640, 528))
         self.assertEqual(projection.recording_size(3), (1920, 1580))
         self.assertEqual(projection.recording_size(2, raw=True), (1280, 960))
+        self.assertEqual([projection.recording_size(s, widescreen=True) for s in (1, 2, 3, 4)],
+                         [(856, 480), (1708, 960), (2560, 1440), (3416, 1920)])   # as Dolphin records them
+        self.assertEqual(projection.recording_size(1, raw=True, widescreen=True), (640, 480))
 
 
 class Commands(unittest.TestCase):
@@ -204,10 +210,15 @@ class Commands(unittest.TestCase):
         self.assertIn("--widescreen", self.render_args("--widescreen", "--characters-only"))
         self.assertNotIn("--widescreen", self.render_args())
 
-    def test_widescreen_not_with_what_draws_for_73_60(self):
-        for extra in (["--model", "x.glb"], ["--crt"]):
-            with self.assertRaises(slp2video.UsageError):
-                plan("--widescreen", *extra)
+    def test_widescreen_with_the_model_and_the_crt(self):
+        a = self.render_args("--widescreen", "--model", "x.glb", "--crt")
+        for flag in ("--widescreen", "--export-camera", "--raw-resolution"):
+            self.assertIn(flag, a)
+        args = options("--widescreen", "--model", "logo")
+        p = slp2video.make_plan(args, BATTLEFIELD)
+        self.assertTrue(slp2video.model_kw(args, p)["widescreen"])   # the plate is drawn for the widened camera
+        self.assertAlmostEqual(p.aspect, projection.WIDESCREEN_ASPECT)
+        self.assertAlmostEqual(plan("--model", "x.glb").aspect, projection.ASPECT)
 
     def test_name_tags_go_to_the_render(self):
         a = self.render_args("--nametag", "P1=ZUBAIR", "--nametag", "P4=")

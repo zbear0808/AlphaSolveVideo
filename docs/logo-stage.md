@@ -7,6 +7,7 @@ python3 tools/logo-stage/logo_stage.py game.slp --scale 2
 python3 tools/logo-stage/logo_stage.py game.slp --animelee --scale 2 --start-frame 3120 --end-frame 3480
 python3 tools/logo-stage/logo_stage.py game.slp --background 1c2230     # flat H.264 for a quick look
 python3 tools/logo-stage/plate.py battlefield --style cel --scale 2     # only the logo, as a transparent PNG
+python3 tools/logo-stage/logo_stage.py game.slp --widescreen             # 16:9 (docs/widescreen.md)
 ```
 
 It works for all six legal stages. The result is `<replay> (<options>), logo stage.mov` next to the replay (`--out-dir` moves it): ProRes 4444 with alpha, the same size as the render. A 2 s clip took 14 s, of which the logo took 4 s; the logo is cached per stage, finish and scale (`~/Library/Caches/AlphaSolveVideo/logo-stage/plates/`), so the next replay on that stage only needs the fighters.

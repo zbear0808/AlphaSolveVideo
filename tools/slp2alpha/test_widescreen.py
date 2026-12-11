@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from slp2alpha import config, gecko, locate  # noqa: E402
+from slp2alpha import camera, config, gecko, locate  # noqa: E402
 from slp2alpha.__main__ import _render_codes  # noqa: E402
 
 BATTLEFIELD = 31
@@ -65,6 +65,21 @@ class Code(unittest.TestCase):
         for name, code in self.codes.items():
             if name != config.WIDESCREEN_CODE:
                 self.assertFalse(ours & addresses(code), name)
+
+
+class Aspect(unittest.TestCase):
+    def test_the_widescreen_codes_aspect(self):
+        a = camera.drawn_aspect(1.2173333, True)
+        self.assertAlmostEqual(a, 1.2173333 * 320 / 219, places=6)
+        self.assertAlmostEqual(a, 16 / 9, places=2)   # 73:60 x 320/219 is exactly 16:9; the game's 1.2173333 not quite
+        self.assertEqual(camera.aspect_bits(False), camera.ASPECT_BITS)
+        self.assertEqual(camera.aspect_bits(True), "3fe3ae24")
+
+    def test_the_logo_stage_has_the_same(self):
+        sys.path.insert(0, str(HERE.parent / "logo-stage"))
+        import projection
+        self.assertEqual(projection.WIDESCREEN_ASPECT, camera.drawn_aspect(projection.ASPECT, True))
+        self.assertEqual(projection.camera_aspect(False), projection.ASPECT)
 
 
 class Settings(unittest.TestCase):

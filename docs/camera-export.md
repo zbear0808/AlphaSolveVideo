@@ -31,7 +31,7 @@ Nothing changes for renders without `--export-camera`:
   "replay": "game.slp", "stage": {"id": 31, "name": "Battlefield"},
   "render": {"width": 640, "height": 528, "scale": 1, "fps": "60/1",
              "transparent": "fullTransparent - game (characters only, 60 fps).mov", "alpha_map": "...",
-             "iso": "vanilla", "codes": ["..."]},
+             "iso": "vanilla", "codes": ["..."], "widescreen": false},
   "projection": {"type": "perspective", "fov_axis": "vertical", "aspect": 1.2173333,
                  "viewport": [0.0, 640.0, 0.0, 480.0], "near": 0.1, "far": 16384.0},
   "space": {"units": "replay", "x": "right", "y": "up", "z": "towards the camera"},
@@ -61,7 +61,9 @@ Nothing changes for renders without `--export-camera`:
 | 3 | 1920 x 1580 | 1.0018 |
 | 4 | 2560 x 2108 | 1.0024 |
 
-To project a point yourself, `tools/logo-stage/projection.py` has it: `projection.from_sample(sample).project((x, y, z), size=(width, height))`.
+- **Widescreen.** With `render --widescreen` (`render.widescreen` true, [widescreen.md](widescreen.md)) the widescreen code has multiplied the camera's aspect by 320/219, so `projection.aspect` is 1.7787519, and the recording is 856 x 480 per scale step (pixel aspect 0.9974 at 1). Everything else is the same: the importer, the checks and the model plates read the aspect from the file.
+
+To project a point yourself, `tools/logo-stage/projection.py` has it: `projection.from_sample(sample, doc["projection"]["aspect"]).project((x, y, z), size=(width, height))`.
 
 ## Blender
 

@@ -13,6 +13,8 @@ numbers are in the stage's .dat file (`grGroundParam`: eye, vertical field of vi
   looking from the eye to the point with +Y up, no roll. Viewport 640 x 480.
 * The recording is that 640 x 480 picture stretched to 640 x 528 (x 1.1 vertically), and `--scale N` multiplies
   both sizes.
+* With `--widescreen` (docs/widescreen.md) the game draws with the aspect times 320/219, about 16:9
+  (WIDESCREEN_ASPECT), and the recording is stretched to 16:9 instead: 856 x 480 at --scale 1.
 
 World axes: +X to the right of the picture, +Y up, +Z towards the camera. Fighters, ledges and the stage's
 collision are all on z = 0 and the replay's positions are x, y in the same units.
@@ -24,6 +26,7 @@ it on every frame: what `slp2alpha render --export-camera` writes (docs/camera-e
 from __future__ import annotations
 
 import math
+import struct
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
@@ -33,6 +36,19 @@ Size = Tuple[float, float]
 ASPECT = 1.2173333          # HSD_CameraDescPerspective of the main camera (camera.c, cm_803BCB64)
 XFB_WIDTH, XFB_HEIGHT = 640, 480
 OUT_WIDTH, OUT_HEIGHT = 640, 528   # what Dolphin records at --scale 1 (the XFB stretched vertically by 1.1)
+
+
+def _f32(value: float) -> float:
+    return struct.unpack(">f", struct.pack(">f", value))[0]
+
+
+# The widescreen code's aspect, as it computes it (float32 multiply by 320, then divide by 219): 1.7787...
+WIDESCREEN_ASPECT = _f32(_f32(_f32(ASPECT) * 320.0) / 219.0)
+
+
+def camera_aspect(widescreen: bool = False) -> float:
+    """The aspect Melee draws with: its camera's, or the widescreen code's."""
+    return WIDESCREEN_ASPECT if widescreen else ASPECT
 
 
 def picture_size(scale: float = 1.0, size: Optional[Size] = None) -> Size:
@@ -45,11 +61,18 @@ def picture_size(scale: float = 1.0, size: Optional[Size] = None) -> Size:
 # What Dolphin records per --scale: the XFB stretched to the TV's shape (its height rounded up to a multiple of 4),
 # or with `render --raw-resolution` the XFB itself, 640 x 480 per step.
 RECORDING_SIZES = {1: (640, 528), 2: (1280, 1056), 3: (1920, 1580), 4: (2560, 2108)}
+# With `render --widescreen`: the XFB stretched to exactly 16:9, its width rounded up to a multiple of 4 (Dolphin's
+# encoder needs that): 856 x 480, 1708 x 960, 2560 x 1440 and 3416 x 1920, as measured.
 
 
-def recording_size(scale: int = 1, raw: bool = False) -> Tuple[int, int]:
+def recording_size(scale: int = 1, raw: bool = False, widescreen: bool = False) -> Tuple[int, int]:
+    """What Dolphin records at --scale `scale`. Raw is the XFB itself, widescreen or not (the 16:9 picture is then
+    squeezed into 640 x 480)."""
     if raw:
         return XFB_WIDTH * scale, XFB_HEIGHT * scale
+    if widescreen:
+        height = XFB_HEIGHT * scale
+        return 4 * math.ceil(height * 16 / 9 / 4), height
     return RECORDING_SIZES.get(scale, (OUT_WIDTH * scale, OUT_HEIGHT * scale))
 
 

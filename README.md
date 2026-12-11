@@ -27,7 +27,7 @@ python3 -m slp2alpha render replay.slp --characters-only
   - `--characters-only`: hides the stage and particles; works across all legal stages.
   - `--keep-background`: records the game as it looks, background and all, as an ordinary opaque video; works on every stage.
   - `--static-camera`: locks the camera in fixed mode for still framing.
-  - `--widescreen`: renders 16:9 (856x480 per `--scale` step), the camera seeing wider, in every mode ([guide](docs/widescreen.md)).
+  - `--widescreen`: renders 16:9 (856x480 per `--scale` step), the camera seeing wider, with every other option: the model stage, the CRT and the camera export follow ([guide](docs/widescreen.md)).
   - `--start-frame N --end-frame M`: renders combo clips directly from Slippi frame numbers.
   - `--shy-guy-sprite IMAGE`: draws Yoshi's Story Shy Guys with your own image or logo.
   - `--nametag P1=TEXT`, `--no-nametags`: changes what players' name tags say, or hides them ([guide](docs/nametags.md)).

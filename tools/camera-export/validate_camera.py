@@ -91,7 +91,8 @@ def check_export(doc: dict, static_camera: Optional[bool] = None) -> List[str]:
     if samples and (labels[0], labels[-1]) != (frames["first"], frames["last"]):
         problems.append("frames.first / frames.last don't match the samples")
     p = doc["projection"]
-    if (struct.pack(">f", p["aspect"]).hex() != camera.ASPECT_BITS or tuple(p["viewport"]) != camera.VIEWPORT
+    widescreen = bool(doc["render"].get("widescreen", False))   # the widescreen code's aspect (docs/widescreen.md)
+    if (struct.pack(">f", p["aspect"]).hex() != camera.aspect_bits(widescreen) or tuple(p["viewport"]) != camera.VIEWPORT
             or not 0 < p["near"] < p["far"] or p.get("type") != "perspective"):
         problems.append(f"unexpected projection {p}")
     clip = sorted({(s["near"], s["far"]) for s in samples if "near" in s})

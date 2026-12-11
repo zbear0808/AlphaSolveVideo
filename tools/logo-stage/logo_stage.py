@@ -1,6 +1,6 @@
 """Put the logo in place of the stage: render a replay's fighters and lay them over the logo, sized to the stage.
 
-    python3 tools/logo-stage/logo_stage.py REPLAY.slp [--animelee] [--scale 2] [--start-frame N --end-frame M]
+    python3 tools/logo-stage/logo_stage.py REPLAY.slp [--animelee] [--scale 2] [--widescreen] [--start-frame N --end-frame M]
         [--out-dir DIR] [--format mov|mp4] [--background HEX] [--keep-intermediates] [-- slp2alpha options]
 
 What it does, for any of the six legal stages:
@@ -48,7 +48,8 @@ def get_plate(stage: int, style: str, scale: int, *, iso: Optional[str], logo_pr
     project = plate.find_project(logo_project)
     job = plate.make_job(stage, style, scale, Path("plate.png"), iso=iso, **options)
     name = stagedata.STAGE_FILES[stage][0].lower().replace(" ", "-").replace("'", "").replace("é", "e")
-    path = CACHE / f"{name}-{style}-{scale}x-{plate_key(job, project)}.png"
+    wide = "-widescreen" if options.get("widescreen") else ""
+    path = CACHE / f"{name}-{style}-{scale}x{wide}-{plate_key(job, project)}.png"
     if use_cache and path.exists():
         print(f"plate: {path.name} (cached)")
         return path
@@ -63,6 +64,8 @@ def run_slp2alpha(replay: Path, out_dir: Path, args: argparse.Namespace, passthr
            "--scale", str(args.scale), "--format", "mov", "--out-dir", str(out_dir)]
     if args.animelee:
         cmd.append("--animelee")
+    if args.widescreen:
+        cmd.append("--widescreen")
     if args.start_frame is not None:
         cmd += ["--start-frame", str(args.start_frame)]
     if args.end_frame is not None:
@@ -96,6 +99,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("replay")
     ap.add_argument("--animelee", action="store_true", help="Animelee skins for the fighters and the cel-shaded logo")
     ap.add_argument("--scale", type=int, default=1, choices=(1, 2, 3, 4), help="recording scale (1 = 640x528)")
+    ap.add_argument("--widescreen", action="store_true", help="16:9: the fighters and the logo through the widened camera")
     ap.add_argument("--start-frame", type=int)
     ap.add_argument("--end-frame", type=int)
     ap.add_argument("--out-dir", help="where the result goes (default: next to the replay)")
@@ -128,7 +132,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     plate_png = get_plate(info.stage_id, style, args.scale, iso=args.iso, logo_project=args.logo_project,
                           blender=args.blender, use_cache=not args.no_cache, fit_to=args.fit, ground_line=args.ground,
-                          ground_offset=args.ground_offset, depth_shift=args.depth_shift, outline_px=args.outline_px)
+                          ground_offset=args.ground_offset, depth_shift=args.depth_shift, outline_px=args.outline_px,
+                          widescreen=args.widescreen)
 
     out_dir = Path(args.out_dir).expanduser() if args.out_dir else replay.resolve().parent
     out_dir.mkdir(parents=True, exist_ok=True)

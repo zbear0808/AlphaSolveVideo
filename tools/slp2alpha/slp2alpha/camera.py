@@ -26,6 +26,10 @@ DOLPHIN_OPTION = "--camera-out"
 OUTPUT_RATE = "60/1"
 
 ASPECT_BITS = "3f9bd194"            # 1.2173333, the main camera's aspect (camera.c, cm_803BCB64)
+# --widescreen (Resources/Widescreen Codes.txt) multiplies the aspect by 320/219 as the camera object is set up (its
+# C2 hook at 8036A4A8: fmuls, then fdivs, in float32), so the camera object Dolphin reads holds the widened one,
+# 1.7787519 (3fe3ae24).
+WIDESCREEN_FACTOR = (320.0, 219.0)
 VIEWPORT = (0.0, 640.0, 0.0, 480.0)
 # Near and far are 0.1 and 16384 unless the stage sets its own (Camera_800311DC, Camera_800311CC): Final
 # Destination uses 1 and 30000. They only clip depth; the picture doesn't depend on them.
@@ -36,6 +40,20 @@ MATRIX_TOLERANCE = (1e-5, 1e-3)        # rotation, translation: the console comp
 
 def f32(value: float) -> float:
     return struct.unpack(">f", struct.pack(">f", value))[0]
+
+
+def drawn_aspect(aspect: float, widescreen: bool) -> float:
+    """The aspect the game draws with: the camera's own, or with --widescreen that times 320/219, as the
+    widescreen code computes it."""
+    if not widescreen:
+        return aspect
+    return f32(f32(f32(aspect) * WIDESCREEN_FACTOR[0]) / WIDESCREEN_FACTOR[1])
+
+
+def aspect_bits(widescreen: bool) -> str:
+    """The float32 bits of the aspect in the camera object, and so in an export's projection."""
+    a = struct.unpack(">f", bytes.fromhex(ASPECT_BITS))[0]
+    return struct.pack(">f", drawn_aspect(a, widescreen)).hex()
 
 
 @dataclass
@@ -129,8 +147,9 @@ def frame_ranges(frames: Sequence[int], most: int = 6) -> str:
     return ", ".join(out[:most]) + (" ..." if len(out) > most else "")
 
 
-def check_rows(rows: Sequence[Row], stage_id: int, static_camera: bool) -> List[str]:
+def check_rows(rows: Sequence[Row], stage_id: int, static_camera: bool, widescreen: bool = False) -> List[str]:
     """What's wrong with the rows, if anything (docs/camera-export.md, "Checks")."""
+    want_aspect = aspect_bits(widescreen)
     problems: List[str] = []
     bad = [r.frame for r in rows if not r.ok]
     if bad:
@@ -138,7 +157,7 @@ def check_rows(rows: Sequence[Row], stage_id: int, static_camera: bool) -> List[
     good = [r for r in rows if r.ok]
 
     odd = [r.frame for r in good
-           if struct.pack(">f", r.values["aspect"]).hex() != ASPECT_BITS or r.values["proj"] != 1
+           if struct.pack(">f", r.values["aspect"]).hex() != want_aspect or r.values["proj"] != 1
            or (r.values["vp_x0"], r.values["vp_x1"], r.values["vp_y0"], r.values["vp_y1"]) != VIEWPORT
            or not 0 < r.values["near"] < r.values["far"]]
     if odd:
@@ -236,7 +255,8 @@ def _sample(row: Row, near_far: Tuple[float, float]) -> dict:
 
 def write_export(path: Path, samples: Sequence[Row], *, replay: Path, stage_id: int, stage_name: str,
                  width: int, height: int, scale: int, fps: str, video_frames: int, replay_last: int,
-                 transparent: Path, alpha_map: Optional[Path], iso: str, codes: Sequence[str]) -> Path:
+                 transparent: Path, alpha_map: Optional[Path], iso: str, codes: Sequence[str],
+                 widescreen: bool = False) -> Path:
     p = samples[0].plain
     doc = {
         "format": FORMAT,
@@ -245,7 +265,7 @@ def write_export(path: Path, samples: Sequence[Row], *, replay: Path, stage_id: 
         "stage": {"id": stage_id, "name": stage_name},
         "render": {"width": width, "height": height, "scale": scale, "fps": fps,
                    "transparent": Path(transparent).name, "alpha_map": Path(alpha_map).name if alpha_map else None,
-                   "iso": iso, "codes": list(codes)},
+                   "iso": iso, "codes": list(codes), "widescreen": widescreen},
         "projection": {"type": "perspective", "fov_axis": "vertical", "aspect": p["aspect"],
                        "viewport": [p["vp_x0"], p["vp_x1"], p["vp_y0"], p["vp_y1"]],
                        "near": p["near"], "far": p["far"]},
@@ -277,7 +297,8 @@ def export_path(out_dir: Path, name: str) -> Path:
 
 
 def build(csv_path: Path, out: Path, *, first: int, video_frames: int, replay_last: int, stage_id: int,
-          static_camera: bool, last_frame: Optional[int] = None, **meta) -> Tuple[Optional[Path], List[str]]:
+          static_camera: bool, last_frame: Optional[int] = None, widescreen: bool = False,
+          **meta) -> Tuple[Optional[Path], List[str]]:
     """Read Dolphin's rows, check them and write the export. Returns (the file or None, problems).
     last_frame: rows after it aren't the video's (render records one frame more than it keeps)."""
     if not Path(csv_path).exists():
@@ -286,6 +307,6 @@ def build(csv_path: Path, out: Path, *, first: int, video_frames: int, replay_la
     samples, problems = align(rows, first, video_frames, replay_last)
     if not samples:
         return None, problems + ["no camera rows for the video's frames"]
-    problems = check_rows(samples, stage_id, static_camera) + problems
+    problems = check_rows(samples, stage_id, static_camera, widescreen) + problems
     return write_export(out, samples, stage_id=stage_id, video_frames=video_frames, replay_last=replay_last,
-                        **meta), problems
+                        widescreen=widescreen, **meta), problems

@@ -110,6 +110,11 @@ class Plan:
         return self.crt
 
     @property
+    def aspect(self) -> float:
+        """The picture's shape, width over height: Melee's camera aspect, or the widescreen code's (about 16:9)."""
+        return projection.camera_aspect(self.widescreen)
+
+    @property
     def export_camera(self) -> bool:
         """A model seen through the moving camera needs the game's camera on every frame."""
         return self.model is not None and not self.static_camera
@@ -182,11 +187,6 @@ def make_plan(args, stage_id: int) -> Plan:
         notes.append("--hide-items and --hide-effects only work without the stage (--characters-only)")
     if model and stage_id not in stagedata.STAGE_FILES:
         raise UsageError(f"--model: {stage} is not one of the six legal stages, whose sizes are known")
-    if args.widescreen:
-        clash = [opt for on, opt in ((model, "--model"), (args.crt, "--crt")) if on]
-        if clash:
-            raise UsageError(f"--widescreen can't be combined with {', '.join(clash)} yet: they draw for Melee's "
-                             "73:60 picture")
 
     if mode == "game":
         transparent = False
@@ -305,7 +305,8 @@ def stage_slug(stage_id: int) -> str:
 
 def model_kw(args, plan: Plan) -> dict:
     logo = plan.model == "logo"
-    return dict(iso=args.iso, fit_to=args.fit, ground_line=args.ground or ("xheight" if logo else "top"),
+    return dict(iso=args.iso, widescreen=plan.widescreen, fit_to=args.fit,
+                ground_line=args.ground or ("xheight" if logo else "top"),
                 ground_offset=args.ground_offset, depth_shift=args.depth_shift, outline_px=args.outline_px,
                 model=None if logo else plate.find_model(plan.model), model_objects=args.model_object,
                 model_rotation=args.model_rotation, model_scale=args.model_scale)
@@ -330,7 +331,7 @@ def model_plate(args, plan: Plan, stage_id: int, size: Tuple[int, int], camera_j
     if plan.static_camera:
         job = plate.make_job(stage_id, plan.style, plan.scale, Path("plate.png"), size=size,
                              samples=args.model_samples, **kw)
-        what = "logo" if plan.model == "logo" else Path(plan.model).stem
+        what = ("logo" if plan.model == "logo" else Path(plan.model).stem) + ("-widescreen" if plan.widescreen else "")
         path = PLATE_CACHE / f"{stage_slug(stage_id)}-{what}-{plan.style}-{size[0]}x{size[1]}-{plate.job_key(job, source)}.png"
         if path.exists():
             print(f"model: {path.name} (cached)")
@@ -366,15 +367,16 @@ def model_plate(args, plan: Plan, stage_id: int, size: Tuple[int, int], camera_j
 
 
 # ---------------------------------------------------------------- the CRT
-def crt_width(height: int) -> int:
+def crt_width(height: int, aspect: float = projection.ASPECT) -> int:
     """The picture's width on the tube: Melee draws for a screen 1.2173 times as wide as tall (its camera's
-    aspect), which its 640 pixels per line are stretched or squeezed to fill. Even, for the encoders."""
-    return 2 * round(height * projection.ASPECT / 2)
+    aspect; about 16:9 with --widescreen), which its 640 pixels per line are stretched or squeezed to fill. Even,
+    for the encoders."""
+    return 2 * round(height * aspect / 2)
 
 
-def crt_settings(args, lines: int) -> "crt.Settings":
+def crt_settings(args, lines: int, aspect: float = projection.ASPECT) -> "crt.Settings":
     """render_video.py --physical-pixels for a picture `lines` tall, squeezed to Melee's aspect."""
-    return crt.physical_settings(crt_width(lines), lines, args.crt_scale or max(1, round(CRT_ROWS / lines)),
+    return crt.physical_settings(crt_width(lines, aspect), lines, args.crt_scale or max(1, round(CRT_ROWS / lines)),
                                  mask=args.crt_mask, triads_per_pixel=args.crt_triads_per_pixel or 0.0,
                                  params=args.crt_params or "", shader=args.crt_shader,
                                  afterglow=not args.crt_no_afterglow)
@@ -385,8 +387,8 @@ def crt_pass(args, plan: Plan, video: Path, out: Path, work: Path, ffmpeg: str, 
     """The picture on the CRT (tools/crt): squeezed to Melee's shape, then each row drawn as one scanline."""
     info = video_info(ffprobe, video)
     lines, rate = info["height"], info["rate"]
-    width = crt_width(lines)
-    settings = crt_settings(args, lines)
+    width = crt_width(lines, plan.aspect)
+    settings = crt_settings(args, lines, plan.aspect)
     squeeze = f"scale={width}:{lines}:flags=lanczos+accurate_rnd+full_chroma_int"
     if plan.transparent:  # resample colour weighted by alpha, so transparent pixels don't darken the edges
         squeeze = f"format=gbrap16le,premultiply=inplace=1,{squeeze},unpremultiply=inplace=1,format=bgra"
@@ -450,8 +452,8 @@ def parse(argv: Sequence[str]):
                    help="Melee's fixed camera, which shows the whole stage, without shake. Default: the game's own "
                         "moving camera (with --model, Blender then renders the model on every frame)")
     g.add_argument("--widescreen", action="store_true",
-                   help="widescreen 16:9: the camera sees wider, 856x480 per --scale step (not with --model or "
-                        "--crt yet; docs/widescreen.md)")
+                   help="widescreen 16:9: the camera sees wider, 856x480 per --scale step; the model and the CRT "
+                        "follow (docs/widescreen.md)")
     g.add_argument("--scale", type=int, choices=(1, 2, 3, 4),
                    help="internal resolution (1: 640x528). Default 1, 2 with --animelee")
     g.add_argument("--start-frame", type=int, metavar="FRAME", help="render from this game frame on (as in "

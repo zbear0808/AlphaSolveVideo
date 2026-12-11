@@ -406,7 +406,7 @@ def _render_one(args, replay_path: Path, dolphin: Path, engine: str, iso: Path, 
             replay_last=replay.last_frame, stage_id=replay.stage_id, static_camera=args.static_camera,
             replay=replay_path, stage_name=stage, width=probe.width, height=probe.height,
             scale=args.scale, fps=camera.OUTPUT_RATE, transparent=outputs.transparent, alpha_map=outputs.alpha_map,
-            iso="animelee" if args.animelee else "vanilla", codes=enabled,
+            iso="animelee" if args.animelee else "vanilla", codes=enabled, widescreen=args.widescreen,
             last_frame=min(last, shown_last) if args.keep_background else last)
         for problem in problems:
             print(f"  warning: camera: {problem}", file=sys.stderr)
@@ -463,14 +463,9 @@ def cmd_render(args) -> int:
     if args.raw_resolution and engine != config.MAINLINE:
         print("error: --raw-resolution needs the headless mainline build", file=sys.stderr)
         return 2
-    if args.widescreen:
-        problem = ("it needs the headless mainline build" if engine != config.MAINLINE else
-                   "--raw-resolution records 640x480, which would squeeze the 16:9 picture" if args.raw_resolution
-                   else "the camera export describes Melee's 73:60 picture, not the widened one"
-                   if args.export_camera else None)
-        if problem:
-            print(f"error: --widescreen can't be used like this: {problem}", file=sys.stderr)
-            return 2
+    if args.widescreen and engine != config.MAINLINE:
+        print("error: --widescreen needs the headless mainline build", file=sys.stderr)
+        return 2
     if args.export_camera:
         problem = ("it needs the headless mainline build" if engine != config.MAINLINE else
                    "GIFs are resampled to 50 fps, so their frames aren't game frames" if args.format == "gif" else
@@ -533,8 +528,8 @@ def main(argv=None) -> int:
                          "build only)")
     pr.add_argument("--widescreen", action="store_true",
                     help="widescreen 16:9: Slippi's widescreen code widens the camera, and the recording is 856x480 "
-                         "per --scale step (works with every mode; not with --raw-resolution or --export-camera; "
-                         "mainline build only; docs/widescreen.md)")
+                         "per --scale step (works with every mode and option; with --raw-resolution the 640x480 "
+                         "recording holds the 16:9 picture squeezed; mainline build only; docs/widescreen.md)")
     pr.add_argument("--characters-only", action="store_true",
                     help="don't draw the stage at all (works on every stage); also hides the HUD unless --hud")
     pr.add_argument("--keep-background", action="store_true",

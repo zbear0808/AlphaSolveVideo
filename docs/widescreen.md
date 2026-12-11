@@ -7,9 +7,11 @@ cd tools/slp2alpha
 python3 -m slp2alpha render replay.slp --widescreen
 python3 -m slp2alpha render replay.slp --widescreen --characters-only --scale 2
 python3 tools/slp2video/slp2video.py replay.slp --widescreen --bg-color 00ff00 --format mp4
+python3 tools/slp2video/slp2video.py replay.slp --widescreen --model logo --crt
+python3 tools/logo-stage/logo_stage.py replay.slp --widescreen
 ```
 
-It works with every mode: the stage without its background, `--characters-only`, `--keep-background`, `--static-camera`, `--hud`, name tags, `--shy-guy-sprite` and every `--format`. It needs the headless mainline build.
+Leave `--widescreen` off for Melee's own 73:60 picture: every tool does both. It works with every mode and option: the stage without its background, `--characters-only`, `--keep-background`, `--static-camera`, `--hud`, name tags, `--shy-guy-sprite`, every `--format`, `--raw-resolution`, `--export-camera`, and in `slp2video` `--model` (fixed or moving camera) and `--crt`. It needs the headless mainline build.
 
 | `--scale` | Recording |
 |---|---|
@@ -20,10 +22,9 @@ It works with every mode: the stage without its background, `--characters-only`,
 
 Dolphin rounds the width up to a multiple of 4, so 856 is 0.3% wider than exact 16:9 (853.3).
 
-Not yet with:
-
-- `--raw-resolution` (and so `slp2video --crt`): the raw recording is 640x480, the 16:9 picture squeezed into it;
-- `--export-camera` (and so `slp2video --model`): the camera export and the model plates are made for Melee's 73:60 picture.
+- **`--raw-resolution`** records the XFB as it is, 640x480 per step, widescreen or not: with `--widescreen` that holds the 16:9 picture squeezed (pixels 0.75 as wide as tall). `slp2video --crt` records that and stretches it back on the tube, to 854x480 per step (`crt_width` with the widescreen aspect): 5124x2880 out of the CRT at its default 6 px per scanline.
+- **`--export-camera`** writes the aspect the game drew with: the widescreen code multiplies the camera object's aspect by 320/219 as it is set up, so Dolphin reads 1.7787519 there and the export has it as `projection.aspect`, with `render.widescreen` true ([camera-export.md](camera-export.md)). Blender's importer, `validate_camera.py` and the moving camera's model plates take the aspect from the file.
+- **`--model`** (`tools/logo-stage`): the fixed camera's plate is drawn with the widescreen aspect at the widescreen size (`plate.py --widescreen`, `projection.camera_aspect`), and cached apart from the 73:60 one; the moving camera's follows its camera export.
 
 ## How it works
 
@@ -40,6 +41,10 @@ Two things together:
 
 ### Checked
 
+The aspect Melee draws with is 1.2173333 x 320 / 219 = 1.7787519 in float32 (`3fe3ae24`), read back from the camera object on every frame of a widescreen camera export; `projection.WIDESCREEN_ASPECT` and `camera.drawn_aspect` compute the same bits.
+
 On a Battlefield replay (macOS, Metal), frames 300 to 500: default, `--characters-only`, `--keep-background`, `--static-camera --characters-only` and `--characters-only --scale 2` all record 201 frames at the sizes above, with no warnings. The flicker background covers the whole width (the outer columns are pure black and pure white on alternate fields) and the transparent outputs have no opaque bars at the sides. Battlefield's main stage fits in the frame from edge to edge, which the 4:3 picture cuts off; a fighter's width and height are the same as in the 4:3 render. The HUD keeps its 4:3 layout, centred.
+
+With the camera export, frames 300 to 500: `validate_camera.py check` and `blender` pass (Blender within 0.00023 px of `projection.LookAtCamera` on 165 probes), and `overlay` puts the stage's floors and ledges and the fighters' positions where the widescreen video shows them. `slp2video --model logo` lines the logo up with the stage's ledges and top in a `--keep-background` widescreen render of the same frames, through the fixed camera (frames 300 to 400) and the moving one (300 to 360); `--keep-background --crt` made 5124x2880 from the 854x480 picture. The same commands without `--widescreen` still give 640x528 and 3504x2880.
 
 The widescreen code's addresses overlap none of the other codes in `Resources/` (`tools/slp2alpha/test_widescreen.py` checks that).
