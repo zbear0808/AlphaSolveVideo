@@ -143,6 +143,8 @@ def crt_label(args) -> str:
         words.append(mask)
     if args.crt_no_afterglow and shader.afterglow_off:
         words.append("no afterglow")
+    if args.crt_lines:
+        words.append(f"{args.crt_lines}p")
     return " ".join(words)
 
 
@@ -154,6 +156,8 @@ def make_plan(args, stage_id: int) -> Plan:
             crt_shaders.get(args.crt_shader).check_mask(args.crt_mask)
         except crt_shaders.ShaderError as e:
             raise UsageError(f"--crt-mask: {e}")
+        if args.crt_lines is not None and args.crt_lines < 2:
+            raise UsageError("--crt-lines: must be 2 or more")
     if args.crt and not args.animelee:
         scale = args.scale or 1
         if scale != 1:
@@ -386,7 +390,7 @@ def crt_pass(args, plan: Plan, video: Path, out: Path, work: Path, ffmpeg: str, 
              librashader: Optional[str], blender: Optional[str]) -> Path:
     """The picture on the CRT (tools/crt): squeezed to Melee's shape, then each row drawn as one scanline."""
     info = video_info(ffprobe, video)
-    lines, rate = info["height"], info["rate"]
+    lines, rate = args.crt_lines or info["height"], info["rate"]
     width = crt_width(lines, plan.aspect)
     settings = crt_settings(args, lines, plan.aspect)
     squeeze = f"scale={width}:{lines}:flags=lanczos+accurate_rnd+full_chroma_int"
@@ -491,6 +495,9 @@ def parse(argv: Sequence[str]):
     g.add_argument("--crt-scale", type=positive, metavar="PX",
                    help=f"output pixels per scanline (default: {CRT_ROWS} rows in all: 6 per line at native "
                         "resolution, 3504x2880)")
+    g.add_argument("--crt-lines", type=positive, metavar="N",
+                   help="downscale the picture to N scanlines before the CRT (e.g. 240 for a coarser, retro "
+                        "240p tube instead of Melee's 480 lines)")
     g.add_argument("--crt-triads-per-pixel", type=float, metavar="N", help="phosphor triads per picture pixel")
     g.add_argument("--crt-params", metavar="K=V,...",
                    help="more parameters of the CRT shader, after its look's, e.g. maskstr=0.4 for guest")

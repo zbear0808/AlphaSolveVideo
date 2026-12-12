@@ -144,6 +144,13 @@ class ScaleAndCrt(unittest.TestCase):
         self.assertEqual(slp2video.crt_settings(options("--crt"), 480, projection.WIDESCREEN_ASPECT).height,
                          slp2video.crt_settings(options("--crt"), 480).height)
 
+    def test_crt_lines_scales_the_tube_to_match(self):
+        s = slp2video.crt_settings(options("--crt", "--crt-lines", "240", "--crt-triads-per-pixel", "1"),
+                                   240, projection.WIDESCREEN_ASPECT)
+        self.assertEqual((s.width, s.height, s.scale, s.triad), (5112, 2880, 12, 12.0))
+        with self.assertRaisesRegex(slp2video.UsageError, "--crt-lines"):
+            plan("--crt", "--crt-lines", "1")
+
 
 class Models(unittest.TestCase):
     def test_finishes(self):
@@ -239,6 +246,8 @@ class Names(unittest.TestCase):
                             (["--crt", "--crt-shader", "megatron", "--crt-mask", "grille3"], "crt megatron grille3"),
                             (["--crt", "--crt-shader", "guest-ntsc"], "crt guest-ntsc"),
                             (["--crt", "--crt-no-afterglow"], "crt no afterglow"),
+                            (["--crt", "--crt-lines", "240"], "crt 240p"),
+                            (["--crt", "--crt-mask", "slot", "--crt-lines", "240"], "crt guest slot 240p"),
                             (["--crt", "--crt-shader", "megatron", "--crt-no-afterglow"], "crt megatron")):
             args = options("--keep-background", *argv)
             p = slp2video.make_plan(args, BATTLEFIELD)
