@@ -151,6 +151,31 @@ class ScaleAndCrt(unittest.TestCase):
         with self.assertRaisesRegex(slp2video.UsageError, "--crt-lines"):
             plan("--crt", "--crt-lines", "1")
 
+    def test_crt_native_needs_the_lines(self):
+        for argv in (["--crt-native"], ["--crt", "--crt-native"], ["--crt-lines", "240", "--crt-native"]):
+            with self.assertRaisesRegex(slp2video.UsageError, "--crt-native"):
+                plan(*argv)
+        plan("--crt", "--crt-lines", "240", "--crt-native")
+
+    def test_crt_native_renders_the_model_without_anti_aliasing(self):
+        native = options("--crt", "--crt-lines", "240", "--crt-native")
+        self.assertEqual(slp2video.model_samples(native, moving=True), 1)
+        self.assertEqual(slp2video.model_samples(native, moving=False), 1)
+        asked = options("--crt", "--crt-lines", "240", "--crt-native", "--model-samples", "8")
+        self.assertEqual(slp2video.model_samples(asked, moving=True), 8)
+        smooth = options("--crt", "--crt-lines", "240")
+        self.assertEqual(slp2video.model_samples(smooth, moving=True), slp2video.MOVING_SAMPLES)
+        self.assertIsNone(slp2video.model_samples(smooth, moving=False))
+
+    def test_the_native_camera_export_is_the_crts_size(self):
+        doc = {"render": {"width": 640, "height": 480, "scale": 1},
+               "projection": {"aspect": 1.7787519, "viewport": [0.0, 640.0, 0.0, 480.0]}, "samples": [1, 2]}
+        out = slp2video.native_camera(doc, 426, 240)
+        self.assertEqual((out["render"]["width"], out["render"]["height"]), (426, 240))
+        self.assertEqual(out["projection"]["viewport"], [0.0, 426.0, 0.0, 240.0])
+        self.assertEqual(out["projection"]["aspect"], 1.7787519)   # the camera itself is the same
+        self.assertEqual(doc["render"]["width"], 640)                # the original is left as it was
+
 
 class Models(unittest.TestCase):
     def test_finishes(self):
@@ -248,6 +273,7 @@ class Names(unittest.TestCase):
                             (["--crt", "--crt-no-afterglow"], "crt no afterglow"),
                             (["--crt", "--crt-lines", "240"], "crt 240p"),
                             (["--crt", "--crt-mask", "slot", "--crt-lines", "240"], "crt guest slot 240p"),
+                            (["--crt", "--crt-lines", "240", "--crt-native"], "crt 240p native"),
                             (["--crt", "--crt-shader", "megatron", "--crt-no-afterglow"], "crt megatron")):
             args = options("--keep-background", *argv)
             p = slp2video.make_plan(args, BATTLEFIELD)

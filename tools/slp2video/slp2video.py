@@ -66,6 +66,7 @@ PLATE_CACHE = locate.cache_root() / "logo-stage" / "plates"
 SEQUENCE_CACHE = locate.cache_root() / "logo-stage" / "sequences"
 SEQUENCES_KEPT = 3
 MOVING_SAMPLES = 16      # EEVEE samples per frame of a moving-camera plate; a still plate uses the finish's default
+NATIVE_SAMPLES = 1       # --crt-native: one sample, no anti-aliasing, as if drawn at the CRT's size
 FORMATS = ("mov", "mp4")
 PREFIXES = (("transparent", "fullTransparent - "), ("alpha_map", "alphaMap - "), ("opaque", solve.OPAQUE_PREFIX),
             ("camera", "camera - "))
@@ -145,6 +146,8 @@ def crt_label(args) -> str:
         words.append("no afterglow")
     if args.crt_lines:
         words.append(f"{args.crt_lines}p")
+    if args.crt_native:
+        words.append("native")
     return " ".join(words)
 
 
@@ -158,6 +161,8 @@ def make_plan(args, stage_id: int) -> Plan:
             raise UsageError(f"--crt-mask: {e}")
         if args.crt_lines is not None and args.crt_lines < 2:
             raise UsageError("--crt-lines: must be 2 or more")
+    if args.crt_native and not (args.crt and args.crt_lines):
+        raise UsageError("--crt-native makes the picture at --crt-lines: it needs --crt and --crt-lines")
     if args.crt and not args.animelee:
         scale = args.scale or 1
         if scale != 1:
@@ -325,6 +330,47 @@ def moving_shadows(args, plan: Plan) -> bool:
     return plan.model != "logo"
 
 
+def model_samples(args, moving: bool) -> Optional[int]:
+    """EEVEE's samples per plate frame: --model-samples; else 1 with --crt-native (no anti-aliasing, the edges stepped
+    as if drawn at that size); else MOVING_SAMPLES through the moving camera, the finish's default for a still plate."""
+    if args.model_samples:
+        return args.model_samples
+    if args.crt_native:
+        return NATIVE_SAMPLES
+    return MOVING_SAMPLES if moving else None
+
+
+def native_camera(doc: dict, width: int, height: int) -> dict:
+    """A camera export as if the game had been recorded at width x height: the model is rendered at that size."""
+    out = json.loads(json.dumps(doc))
+    out["render"]["width"], out["render"]["height"] = width, height
+    out["projection"]["viewport"] = [0.0, float(width), 0.0, float(height)]
+    return out
+
+
+def native_picture(args, plan: Plan, video: Path, camera_json: Optional[Path], work: Path, ffmpeg: str,
+                   transparent: bool) -> Tuple[Path, Optional[Path]]:
+    """--crt-native: the recording point-sampled (nearest neighbour: whole rows and columns, nothing averaged) to
+    the CRT's --crt-lines picture, and the camera export resized to match, so the model is drawn at that size too."""
+    width, height = crt_width(args.crt_lines, plan.aspect), args.crt_lines
+    small = work / f"native{video.suffix}"
+    head = [ffmpeg, "-nostdin", "-y", "-v", "error", "-i", str(video), "-vf", f"scale={width}:{height}:flags=neighbor"]
+    done = None
+    for codec in composite.encoders(ffmpeg, "mov", alpha=transparent):
+        done = subprocess.run(head + codec + [str(small)], capture_output=True, encoding="utf-8", errors="replace")
+        if done.returncode == 0:
+            break
+    else:
+        raise RuntimeError(f"ffmpeg couldn't point-sample the recording:\n{done.stderr.strip()[-600:]}")
+    print(f"native: the recording point-sampled to {width}x{height}")
+    if camera_json is None:
+        return small, None
+    resized = work / "camera-native.json"
+    resized.write_text(json.dumps(native_camera(json.loads(camera_json.read_text(encoding="utf-8")), width, height)),
+                       encoding="utf-8")
+    return small, resized
+
+
 def model_plate(args, plan: Plan, stage_id: int, size: Tuple[int, int], camera_json: Optional[Path],
                 work: Path) -> Path:
     """The model as the game's camera sees it: one PNG for the fixed camera (cached, like the logo stage's), or a
@@ -334,20 +380,20 @@ def model_plate(args, plan: Plan, stage_id: int, size: Tuple[int, int], camera_j
     t0 = time.monotonic()
     if plan.static_camera:
         job = plate.make_job(stage_id, plan.style, plan.scale, Path("plate.png"), size=size,
-                             samples=args.model_samples, **kw)
+                             samples=model_samples(args, moving=False), **kw)
         what = ("logo" if plan.model == "logo" else Path(plan.model).stem) + ("-widescreen" if plan.widescreen else "")
         path = PLATE_CACHE / f"{stage_slug(stage_id)}-{what}-{plan.style}-{size[0]}x{size[1]}-{plate.job_key(job, source)}.png"
         if path.exists():
             print(f"model: {path.name} (cached)")
             return path
-        plate.render_plate(stage_id, plan.style, plan.scale, path, size=size, samples=args.model_samples,
+        plate.render_plate(stage_id, plan.style, plan.scale, path, size=size, samples=model_samples(args, moving=False),
                            blender=args.blender, logo_project=args.logo_project, **kw)
         print(f"model: {path.name} rendered in {time.monotonic() - t0:.0f} s")
         return path
     if camera_json is None:
         raise RuntimeError("slp2alpha wrote no camera export, which the moving camera needs")
     frames, _ = plate.camera_export_frames(camera_json)
-    samples = args.model_samples or MOVING_SAMPLES
+    samples = model_samples(args, moving=True)
     kw["shadows"] = moving_shadows(args, plan)
     job, _ = plate.sequence_job(stage_id, plan.style, plan.scale, work / "plate", camera_json, samples=samples, **kw)
     key = plate.sequence_key(job, source)
@@ -394,6 +440,8 @@ def crt_pass(args, plan: Plan, video: Path, out: Path, work: Path, ffmpeg: str, 
     width = crt_width(lines, plan.aspect)
     settings = crt_settings(args, lines, plan.aspect)
     squeeze = f"scale={width}:{lines}:flags=lanczos+accurate_rnd+full_chroma_int"
+    if (info["width"], info["height"]) == (width, lines):   # --crt-native: made at this size, nothing to resample
+        squeeze = "null"
     if plan.transparent:  # resample colour weighted by alpha, so transparent pixels don't darken the edges
         squeeze = f"format=gbrap16le,premultiply=inplace=1,{squeeze},unpremultiply=inplace=1,format=bgra"
     else:
@@ -498,6 +546,11 @@ def parse(argv: Sequence[str]):
     g.add_argument("--crt-lines", type=positive, metavar="N",
                    help="downscale the picture to N scanlines before the CRT (e.g. 240 for a coarser, retro "
                         "240p tube instead of Melee's 480 lines)")
+    g.add_argument("--crt-native", action="store_true",
+                   help="with --crt-lines: make the picture at that size instead of shrinking the finished one "
+                        "smoothly: the recording point-sampled to it (nearest neighbour, nothing averaged), the model "
+                        "rendered at that size with 1 sample (stepped edges, unless --model-samples), composited "
+                        "there and straight to the CRT")
     g.add_argument("--crt-triads-per-pixel", type=float, metavar="N", help="phosphor triads per picture pixel")
     g.add_argument("--crt-params", metavar="K=V,...",
                    help="more parameters of the CRT shader, after its look's, e.g. maskstr=0.4 for guest")
@@ -615,9 +668,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         size = video_info(ffprobe, video)
         picture = video
+        camera = found.get("camera")
+        if args.crt_native:
+            video, camera = native_picture(args, plan, video, camera, work, ffmpeg, "transparent" in found)
+            size = video_info(ffprobe, video)
+            picture = video
         if plan.model:
-            plate_path = model_plate(args, plan, info.stage_id, (size["width"], size["height"]), found.get("camera"),
-                                     work)
+            plate_path = model_plate(args, plan, info.stage_id, (size["width"], size["height"]), camera, work)
         else:
             plate_path = None
         if plate_path is not None or plan.background or (not plan.crt and args.format != "mov"):
